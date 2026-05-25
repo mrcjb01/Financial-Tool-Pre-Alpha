@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Breakdown">
+<meta name="theme-color" content="#1a1a1a">
+<title>Financial Breakdown Tool</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- PWA Manifest inline -->
+<script>
+const manifestData = {
+  name: "Financial Breakdown Tool",
+  short_name: "Breakdown",
+  description: "UK personal financial breakdown tool",
+  start_url: ".",
+  display: "standalone",
+  background_color: "#f5f0e8",
+  theme_color: "#1a1a1a",
+  orientation: "portrait",
+  icons: [
+    { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%231a1a1a'/%3E%3Ctext x='256' y='340' font-size='280' text-anchor='middle' fill='%23f5f0e8' font-family='Georgia'%3E%C2%A3%3C/text%3E%3C/svg%3E", sizes: "512x512", type: "image/svg+xml" }
+  ]
+};
+const blob = new Blob([JSON.stringify(manifestData)], {type: "application/json"});
+const manifestUrl = URL.createObjectURL(blob);
+const link = document.createElement("link");
+link.rel = "manifest"; link.href = manifestUrl;
+document.head.appendChild(link);
+</script>
+
+<style>
+  :root {
+    --bg: #f5f0e8;
+    --surface: #fffdf8;
+    --dark: #1a1a1a;
+    --muted: #9a9488;
+    --border: #e4ddd0;
+    --accent: #c0392b;
+    --green: #1e8449;
+    --amber: #c67c12;
+    --serif: 'DM Serif Display', Georgia, serif;
+    --mono: 'DM Mono', 'Courier New', monospace;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%; background: var(--bg);
+    font-family: var(--serif); color: var(--dark);
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Layout ── */
+  #app {
+    display: flex; flex-direction: column;
+    min-height: 100vh; min-height: 100dvh;
+  }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(245,240,232,0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: calc(var(--safe-top) + 14px) 20px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  .wordmark { display: flex; align-items: center; gap: 8px; }
+  .wm-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dark); }
+  .wm-name { font-size: 17px; letter-spacing: 0.03em; }
+  .wm-tag {
+    font-family: var(--mono); font-size: 8px; letter-spacing: 0.12em;
+    background: var(--dark); color: var(--bg);
+    padding: 2px 5px; border-radius: 3px; font-weight: 500;
+  }
+
+  .period-toggle {
+    display: flex; background: var(--border); border-radius: 16px; padding: 3px; gap: 2px;
+  }
+  .period-toggle button {
+    border: none; background: transparent; padding: 5px 13px; border-radius: 13px;
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    cursor: pointer; transition: all 0.18s; letter-spacing: 0.03em;
+  }
+  .period-toggle button.active { background: var(--dark); color: var(--bg); }
+
+  main { flex: 1; padding: 20px 16px calc(var(--safe-bot) + 24px); overflow-y: auto; }
+
+  /* ── Income card ── */
+  .income-card {
+    background: var(--dark); border-radius: 20px;
+    padding: 22px 22px 18px; margin-bottom: 14px;
+  }
+  .micro { font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; color: #7a7068; font-weight: 500; margin-bottom: 6px; }
+  .salary-row { display: flex; align-items: baseline; gap: 3px; }
+  .salary-symbol { font-size: 26px; color: var(--bg); opacity: 0.55; line-height: 1; }
+  #salary-input {
+    flex: 1; background: transparent; border: none; outline: none;
+    font-size: 52px; color: var(--bg); font-family: var(--serif);
+    letter-spacing: -0.02em; padding: 0; caret-color: var(--bg);
+    min-width: 0;
+  }
+  #salary-input::placeholder { color: #555; opacity: 0.6; }
+  .period-suffix { font-family: var(--mono); font-size: 15px; color: var(--bg); opacity: 0.35; white-space: nowrap; }
+  .take-home-strip {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid #2e2e2e;
+  }
+  .th-label { font-family: var(--mono); font-size: 10px; color: #666; letter-spacing: 0.06em; }
+  .th-pct { font-family: var(--mono); font-size: 13px; color: var(--bg); opacity: 0.65; }
+
+  /* ── Pills ── */
+  .pill-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .pill {
+    flex: 1; border-radius: 12px; padding: 10px 11px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .pill-label { font-family: var(--mono); font-size: 8px; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; }
+  .pill-val { font-size: 14px; letter-spacing: -0.01em; }
+
+  /* ── Progress bar ── */
+  .progress-bar {
+    height: 5px; border-radius: 3px; background: var(--border);
+    display: flex; overflow: hidden; margin-bottom: 22px; gap: 1px;
+  }
+  .progress-chunk { height: 100%; transition: width 0.35s ease; min-width: 0; }
+
+  /* ── Deductions ── */
+  .section-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+  }
+  .add-btn {
+    background: transparent; border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 13px; font-family: var(--mono); font-size: 12px;
+    color: #666; cursor: pointer; transition: all 0.15s;
+  }
+  .add-btn:active { background: var(--dark); color: var(--bg); border-color: var(--dark); }
+
+  .ded-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 22px; }
+
+  .ded-row {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 13px 14px;
+    display: flex; align-items: center; gap: 10px;
+    transition: border-color 0.15s;
+  }
+
+  /* Dot colour picker */
+  .dot-wrap { position: relative; width: 16px; height: 16px; flex-shrink: 0; cursor: pointer; }
+  .dot-circle { width: 11px; height: 11px; border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; }
+  .dot-select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 0; }
+
+  /* Editable label */
+  .ded-label {
+    flex: 1; border: none; background: transparent; outline: none;
+    font-size: 15px; font-family: var(--serif); color: var(--dark);
+    min-width: 0; padding: 0;
+  }
+  .ded-label::placeholder { color: #ccc; }
+
+  /* Amount */
+  .amt-wrap {
+    display: flex; align-items: center; background: var(--bg);
+    border-radius: 8px; padding: 5px 10px; gap: 2px; flex-shrink: 0;
+  }
+  .amt-prefix { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .amt-input {
+    border: none; background: transparent; outline: none;
+    font-family: var(--mono); font-size: 14px; color: var(--dark);
+    width: 70px; text-align: right; padding: 0;
+  }
+  .amt-input::-webkit-outer-spin-button,
+  .amt-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .amt-input[type=number] { -moz-appearance: textfield; }
+
+  .pct-badge { font-family: var(--mono); font-size: 10px; color: #bbb; min-width: 32px; text-align: right; flex-shrink: 0; }
+
+  .remove-btn {
+    background: transparent; border: none; color: #d0c9bc;
+    font-size: 20px; cursor: pointer; line-height: 1; padding: 0 2px; flex-shrink: 0;
+  }
+  .remove-btn:active { color: var(--accent); }
+
+  /* ── Breakdown ── */
+  .breakdown { margin-bottom: 8px; }
+  .legend-grid { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
+  .legend-row { display: flex; align-items: center; gap: 9px; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .legend-name { flex: 1; font-size: 13px; color: #555; }
+  .legend-val { font-family: var(--mono); font-size: 13px; color: var(--dark); }
+  .legend-divider { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; }
+  .legend-divider .legend-name, .legend-divider .legend-val { font-weight: 600; }
+
+  .tax-note {
+    margin-top: 28px; font-family: var(--mono); font-size: 9px; color: #c5bfb5;
+    letter-spacing: 0.03em; line-height: 1.7; text-align: center;
+  }
+
+  /* ── Install banner ── */
+  #install-banner {
+    display: none; position: fixed; bottom: calc(var(--safe-bot) + 12px); left: 16px; right: 16px;
+    background: var(--dark); color: var(--bg); border-radius: 14px;
+    padding: 14px 16px; align-items: center; gap: 12px; z-index: 100;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+  }
+  #install-banner.show { display: flex; }
+  #install-banner p { flex: 1; font-family: var(--mono); font-size: 12px; line-height: 1.5; color: #ccc; }
+  #install-banner strong { color: var(--bg); display: block; font-size: 13px; margin-bottom: 2px; }
+  #install-btn {
+    background: var(--bg); color: var(--dark); border: none; border-radius: 9px;
+    padding: 9px 16px; font-family: var(--mono); font-size: 12px; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+  }
+  #dismiss-btn {
+    background: transparent; border: none; color: #666; font-size: 20px; cursor: pointer; line-height: 1;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="wordmark">
+      <div class="wm-dot"></div>
+      <span class="wm-name">Financial Breakdown</span>
+      <span class="wm-tag">UK</span>
+    </div>
+    <div class="period-toggle">
+      <button id="btn-monthly" class="active" onclick="setPeriod('monthly')">Monthly</button>
+      <button id="btn-annual" onclick="setPeriod('annual')">Annual</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Income -->
+    <div class="income-card">
+      <div class="micro">GROSS SALARY</div>
+      <div class="salary-row">
+        <span class="salary-symbol">£</span>
+        <input id="salary-input" type="text" inputmode="decimal" placeholder="0" autocomplete="off">
+        <span class="period-suffix" id="period-suffix">/mo</span>
+      </div>
+      <div class="take-home-strip" id="take-home-strip" style="display:none">
+        <span class="th-label">TAKE-HOME RATE</span>
+        <span class="th-pct" id="take-home-pct">—</span>
+      </div>
+    </div>
+
+    <!-- Pills -->
+    <div class="pill-row">
+      <div class="pill" style="background:#e8e3d5">
+        <span class="pill-label">Gross</span>
+        <span class="pill-val" id="pill-gross">—</span>
+      </div>
+      <div class="pill" style="background:rgba(192,57,43,0.09)">
+        <span class="pill-label">Deducted</span>
+        <span class="pill-val" style="color:#c0392b" id="pill-deducted">—</span>
+      </div>
+      <div class="pill" id="pill-remain-wrap" style="background:rgba(39,174,96,0.09)">
+        <span class="pill-label">Take-home</span>
+        <span class="pill-val" id="pill-remain" style="color:#1e8449; font-weight:700">—</span>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div class="progress-bar" id="progress-bar"></div>
+
+    <!-- Deductions -->
+    <div class="section-head">
+      <div class="micro" style="margin-bottom:0">DEDUCTIONS</div>
+      <button class="add-btn" onclick="addDeduction()">+ Add</button>
+    </div>
+    <div class="ded-list" id="ded-list"></div>
+
+    <!-- Breakdown -->
+    <div class="breakdown" id="breakdown" style="display:none">
+      <div class="micro">BREAKDOWN</div>
+      <div class="legend-grid" id="legend-grid"></div>
+    </div>
+
+    <p class="tax-note">Tax year 2024/25 · Personal Allowance £12,570<br>Basic rate 20% · NI 8% (£12,570–£50,270)</p>
+  </main>
+</div>
+
+<!-- Install banner -->
+<div id="install-banner">
+  <p><strong>Add to Home Screen</strong>Install this app — works offline too.</p>
+  <button id="install-btn" onclick="installApp()">Install</button>
+  <button id="dismiss-btn" onclick="dismissBanner()">×</button>
+</div>
+
+<script>
+// ─── Data ───────────────────────────────────────────
+const CATS = [
+  { id:"income_tax",    label:"Crimson",         color:"#c0392b" },
+  { id:"ni",            label:"Red",                 color:"#e74c3c" },
+  { id:"student_loan",  label:"Rust",                color:"#d35400" },
+  { id:"pension",       label:"Midnight",            color:"#2c3e50" },
+  { id:"rent",          label:"Orange",              color:"#e67e22" },
+  { id:"council_tax",   label:"Amber",               color:"#f39c12" },
+  { id:"utilities",     label:"Gold",                color:"#d4ac0d" },
+  { id:"food",          label:"Green",               color:"#27ae60" },
+  { id:"transport",     label:"Blue",                color:"#2980b9" },
+  { id:"subscriptions", label:"Purple",              color:"#8e44ad" },
+  { id:"insurance",     label:"Teal",                color:"#16a085" },
+  { id:"childcare",     label:"Mint",                color:"#1abc9c" },
+  { id:"savings",       label:"Slate",               color:"#34495e" },
+  { id:"other",         label:"Grey",                color:"#7f8c8d" },
+];
+
+let period = "monthly";
+let nextId = 1;
+let deductions = [];
+
+const DEFAULTS = [
+  { cat:"income_tax", label:"Income Tax" },
+  { cat:"ni",         label:"National Insurance" },
+  { cat:"pension",    label:"Pension" },
+];
+
+// ─── Storage ────────────────────────────────────────
+function save() {
+  try { localStorage.setItem("fbt_uk", JSON.stringify({ period, deductions })); } catch(e){}
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem("fbt_uk") || "null");
+    if (s) { period = s.period || "monthly"; deductions = s.deductions || []; nextId = Math.max(...deductions.map(d=>d.id), 0) + 1; return true; }
+  } catch(e){}
+  return false;
+}
+
+// ─── Formatting ─────────────────────────────────────
+const fmt = n => new Intl.NumberFormat("en-GB", { style:"currency", currency:"GBP", minimumFractionDigits:0, maximumFractionDigits:0 }).format(n||0);
+const pct = (a,b) => b > 0 ? ((a/b)*100).toFixed(1) : "0.0";
+
+// ─── Period ─────────────────────────────────────────
+function setPeriod(p) {
+  period = p;
+  document.getElementById("btn-monthly").classList.toggle("active", p==="monthly");
+  document.getElementById("btn-annual").classList.toggle("active", p==="annual");
+  document.getElementById("period-suffix").textContent = p==="monthly" ? "/mo" : "/yr";
+  save(); recalc();
+}
+
+// ─── Deduction CRUD ──────────────────────────────────
+function addDeduction(cat="other", label="Other", amount="") {
+  deductions.push({ id: nextId++, cat, label, amount });
+  save(); renderList(); recalc();
+}
+
+function removeDeduction(id) {
+  deductions = deductions.filter(d => d.id !== id);
+  save(); renderList(); recalc();
+}
+
+function updateLabel(id, val) {
+  const d = deductions.find(d=>d.id===id); if(d) { d.label=val; save(); recalc(); }
+}
+function updateAmount(id, val) {
+  const d = deductions.find(d=>d.id===id); if(d) { d.amount=val; save(); recalc(); }
+}
+function updateCat(id, cat) {
+  const d = deductions.find(d=>d.id===id); if(d) { d.cat=cat; save(); renderList(); recalc(); }
+}
+
+// ─── Render list ────────────────────────────────────
+function renderList() {
+  const list = document.getElementById("ded-list");
+  list.innerHTML = "";
+
+  const optHtml = CATS.map(c => `<option value="${c.id}">${c.label}</option>`).join("");
+
+  deductions.forEach(d => {
+    const cat = CATS.find(c=>c.id===d.cat) || CATS[0];
+    const row = document.createElement("div");
+    row.className = "ded-row";
+    row.dataset.id = d.id;
+    row.innerHTML = `
+      <div class="dot-wrap">
+        <div class="dot-circle" style="background:${cat.color}" id="dot-${d.id}"></div>
+        <select class="dot-select" onchange="updateCat(${d.id},this.value)">${optHtml}</select>
+      </div>
+      <input class="ded-label" type="text" value="${escHtml(d.label)}" placeholder="Label"
+        oninput="updateLabel(${d.id},this.value)">
+      <div class="amt-wrap">
+        <span class="amt-prefix">£</span>
+        <input class="amt-input" type="number" inputmode="decimal" value="${d.amount}" placeholder="0"
+          oninput="updateAmount(${d.id},this.value)">
+      </div>
+      <span class="pct-badge" id="pct-${d.id}"></span>
+      <button class="remove-btn" onclick="removeDeduction(${d.id})">×</button>`;
+    list.appendChild(row);
+    // Set select value
+    row.querySelector(".dot-select").value = d.cat;
+  });
+}
+
+function escHtml(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"); }
+
+// ─── Recalc & UI ─────────────────────────────────────
+function recalc() {
+  const salaryRaw = parseFloat(document.getElementById("salary-input").value.replace(/,/g,"")) || 0;
+  const totalDed  = deductions.reduce((s,d) => s + (parseFloat(d.amount)||0), 0);
+  const remaining = salaryRaw - totalDed;
+  const health    = remaining < 0 ? "over" : salaryRaw > 0 && remaining/salaryRaw < 0.2 ? "tight" : "good";
+
+  // Pills
+  document.getElementById("pill-gross").textContent = salaryRaw > 0 ? fmt(salaryRaw) : "—";
+  document.getElementById("pill-deducted").textContent = totalDed > 0 ? fmt(totalDed) : "—";
+  const remEl = document.getElementById("pill-remain");
+  const remWrap = document.getElementById("pill-remain-wrap");
+  remEl.textContent = salaryRaw > 0 ? fmt(remaining) : "—";
+  remEl.style.color = health==="over" ? "#c0392b" : health==="tight" ? "#c67c12" : "#1e8449";
+  remWrap.style.background = health==="over" ? "rgba(192,57,43,0.09)" : health==="tight" ? "rgba(230,126,34,0.09)" : "rgba(39,174,96,0.09)";
+
+  // Take-home strip
+  const strip = document.getElementById("take-home-strip");
+  if (salaryRaw > 0) {
+    strip.style.display = "flex";
+    document.getElementById("take-home-pct").textContent = pct(remaining, salaryRaw) + "%";
+  } else { strip.style.display = "none"; }
+
+  // Progress bar
+  const bar = document.getElementById("progress-bar");
+  bar.innerHTML = "";
+  if (salaryRaw > 0) {
+    deductions.forEach(d => {
+      const amt = parseFloat(d.amount)||0;
+      if (amt <= 0) return;
+      const cat = CATS.find(c=>c.id===d.cat)||CATS[0];
+      const w = pct(amt, salaryRaw);
+      const chunk = document.createElement("div");
+      chunk.className = "progress-chunk";
+      chunk.style.cssText = `width:${w}%;background:${cat.color}`;
+      chunk.title = `${d.label}: ${fmt(amt)}`;
+      bar.appendChild(chunk);
+    });
+    if (remaining > 0) {
+      const chunk = document.createElement("div");
+      chunk.className = "progress-chunk";
+      chunk.style.cssText = `width:${pct(remaining,salaryRaw)}%;background:#d5cfc3`;
+      chunk.title = `Take-home: ${fmt(remaining)}`;
+      bar.appendChild(chunk);
+    }
+  }
+
+  // % badges
+  deductions.forEach(d => {
+    const el = document.getElementById("pct-"+d.id);
+    if (!el) return;
+    const amt = parseFloat(d.amount)||0;
+    el.textContent = (salaryRaw > 0 && amt > 0) ? pct(amt, salaryRaw)+"%" : "";
+  });
+
+  // Breakdown legend
+  const hasDeds = deductions.some(d => parseFloat(d.amount) > 0);
+  const breakEl = document.getElementById("breakdown");
+  const grid    = document.getElementById("legend-grid");
+  if (salaryRaw > 0 && hasDeds) {
+    breakEl.style.display = "block";
+    grid.innerHTML = "";
+    deductions.filter(d => parseFloat(d.amount) > 0).forEach(d => {
+      const cat = CATS.find(c=>c.id===d.cat)||CATS[0];
+      const row = document.createElement("div");
+      row.className = "legend-row";
+      row.innerHTML = `<div class="legend-dot" style="background:${cat.color}"></div><span class="legend-name">${escHtml(d.label||cat.label)}</span><span class="legend-val">${fmt(parseFloat(d.amount))}</span>`;
+      grid.appendChild(row);
+    });
+    const tot = document.createElement("div");
+    tot.className = "legend-row legend-divider";
+    tot.innerHTML = `<div class="legend-dot" style="background:#d5cfc3"></div><span class="legend-name">Take-home</span><span class="legend-val" style="color:${health==="over"?"#c0392b":"#1e8449"}">${fmt(remaining)}</span>`;
+    grid.appendChild(tot);
+  } else { breakEl.style.display = "none"; }
+}
+
+// ─── Init ────────────────────────────────────────────
+(function init() {
+  const restored = load();
+  if (!restored) {
+    DEFAULTS.forEach(d => deductions.push({ id: nextId++, cat: d.cat, label: d.label, amount: "" }));
+  }
+  setPeriod(period);
+  renderList();
+  recalc();
+
+  document.getElementById("salary-input").addEventListener("input", () => { save(); recalc(); });
+})();
+
+// ─── PWA Install ────────────────────────────────────
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); deferredPrompt = e;
+  if (!sessionStorage.getItem("banner_dismissed")) {
+    document.getElementById("install-banner").classList.add("show");
+  }
+});
+function installApp() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(() => { deferredPrompt = null; dismissBanner(); });
+}
+function dismissBanner() {
+  document.getElementById("install-banner").classList.remove("show");
+  sessionStorage.setItem("banner_dismissed","1");
+}
+
+// iOS: show "Add to Home Screen" hint once
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone && !localStorage.getItem("ios_hint")) {
+  localStorage.setItem("ios_hint","1");
+  const b = document.getElementById("install-banner");
+  b.querySelector("p").innerHTML = "<strong>Add to Home Screen</strong>Tap the Share button then 'Add to Home Screen' to install the app.";
+  b.querySelector("#install-btn").style.display = "none";
+  b.classList.add("show");
+}
+</script>
+</body>
+</html>
